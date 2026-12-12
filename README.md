@@ -27,6 +27,80 @@ After flashing hfeasy, open web page:
 * Export the module web pages partition ("customized webpage" of the module web server):
   * http://\<deviceip\>/webexport (downloads `hfeasy-webpage.bin`)
 
+# Installation (first flash, from the stock firmware)
+
+No serial cable is needed if the module web server answers. The only
+thing that decides success is picking the upgrade file built for the
+module that is actually in the device: the two builds are not
+interchangeable.
+
+| Module in the device | Build | Web upgrade file |
+|---|---|---|
+| LPB100, LPT100F (LPXX00) | `BOARD=lpxx00 make` | `build/lpxx00/HFEASY_UPGRADE.bin` |
+| LPB130 | `BOARD=lpb130 make` or `boards/lpb130/tools/build.sh` | `build/lpb130/HFEASY_UPGRADE.bin` |
+
+Release downloads use board-prefixed names (for example
+`LPXX00_UPGRADE.bin` and `LPB130_UPGRADE.bin`). In older releases the
+plain `HFEASY_WEB_UPGRADE.bin` is the LPXX00 (LPB100/LPT100F) file and
+`HFEASY_WEB_UPGRADE_LPB130.bin` is the LPB130 file. A locally built
+`HFEASY_UPGRADE.bin` is only correct for the board directory it was
+built in (`build/lpxx00/` vs `build/lpb130/`).
+
+Steps:
+
+1. Open the hard-coded module page `http://<deviceip>/iweb.html`
+   (the stock "Upgrade SW" form on the stock main page does the same
+   application upgrade).
+2. Use the application/firmware upgrade there ("Upgrade application")
+   and select the matching `*_UPGRADE.bin` from the table above.
+3. Do not use **Upgrade customized webpage** for the firmware file.
+   That slot replaces the module web pages partition, not the
+   application. Uploading `*_UPGRADE.bin` there only breaks the stock
+   pages (`/` answering 404 while `/iweb.html` still works); it does
+   not install HFeasy. That slot is only for a web partition file,
+   for example `boards/lpb130/web/hfeasy-webpage.bin` on an LPB130
+   (see `boards/lpb130/web/README.md`).
+4. Start the upload and do not disconnect power while it runs. When
+   the upload finishes the device reboots to flash it, so the browser
+   commonly reports a lost connection ("sent no data", empty
+   response). That alone means neither success nor failure: wait at
+   least 30 seconds, then open `http://<deviceip>/` again.
+5. Verify the result: the HFeasy main page answers at `/` and
+   `http://<deviceip>/state` returns JSON instead of 404. If you are
+   back on the stock page and `/state` and `/config` are 404, the
+   upgrade did not take effect (see Troubleshooting below).
+6. On `/config` select the device type matching your hardware, or
+   `custom` and set the GPIO pins under `/config_gpio` if no preset
+   matches your plug, then save to flash and restart.
+
+## Troubleshooting a first flash
+
+* **Connection lost / "sent no data" after the progress bar:**
+  expected while the device reboots after flashing. Wait at least
+  30 seconds and revisit the device; judge the outcome by step 5
+  above, not by the browser error. Trying other browsers or PCs does
+  not change this.
+* **Back on the stock page, `/state` and `/config` give 404:**
+  HFeasy is not installed, so the upgrade was refused or the wrong
+  file was used. Power-cycle the module before retrying, confirm the
+  file matches the module table above (an LPB130 file on an
+  LPT100F/LPB100 module, or the other way round, does not install),
+  and retry the application upgrade on `/iweb.html` once.
+* **`/` gives 404 but `/iweb.html` still works:** the customized
+  webpage partition was overwritten, typically by uploading the
+  firmware file to **Upgrade customized webpage**. This does not block
+  installation: `/iweb.html` is always there, so repeat the
+  application upgrade in step 2 through it (HFeasy serves its own
+  pages once installed). Restoring the stock web pages through
+  **Upgrade customized webpage** is a separate step and needs a web
+  partition file for that module family (for LPB130:
+  `boards/lpb130/web/hfeasy-webpage.bin`; do not use that file on an
+  LPT100F).
+* **The web upgrade repeatedly does not take:** use the serial route
+  with the serial image of the matching build (`HFEASY.bin`, not the
+  `*_UPGRADE.bin` web image), from `build/lpxx00/` for
+  LPB100/LPT100F or `build/lpb130/` for LPB130.
+
 # Recovery mode
   * The device will reset config options and change to AP mode so that you can re-configure it.
     * Module: Toggle the switch 6 or more times within 3 sec
@@ -47,7 +121,7 @@ After flashing hfeasy, open web page:
 
 * G-Homa (https://github.com/ljalves/hfeasy/issues/26)
 
-* Any LPB100/LPT100F/LPB130 device should be supported using the custom config option
+* Any LPB100/LPT100F/LPB130 device should be supported: flash the build matching the module (see Installation above), then use a device preset or the custom GPIO config option if no preset matches
 
 
 # Devices supported with manual config:
@@ -67,7 +141,9 @@ BOARD=lpxx00 make clean
 The LPXX00 Makefile uses Keil MDK ARMCC through Wine. Override `WINE` or
 `KEIL_ARMCC_BIN` if needed.
 
-Output in `build/lpb130/`:
+Output in `build/lpb130/` or `build/lpxx00/` (same file names, different
+contents per board: only use the file from the directory matching your
+module, see Installation above):
 * `HFEASY.bin`: serial upload image
 * `HFEASY_UPGRADE.bin` (or the `--name` file): image to upload through the web interface
 
@@ -132,6 +208,7 @@ Tools are installed in `~/.hfeasy-tools` (override with `HFEASY_TOOLS`). The bui
 All devices have a hard-coded firmware flash webpage at: http://\<deviceip\>/iweb.html
 
 This webpage allows to configure the device wifi parameters and flash new firmware.
+Use its application upgrade for `*_UPGRADE.bin` files, not "Upgrade customized webpage" (that slot is for the web pages partition only; see Installation above).
 No matter which firmware you flash, this webpage is always there (make the device almost "unbrickable").
 
 There is another webpage at: http://\<deviceip\>/
