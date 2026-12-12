@@ -1,5 +1,17 @@
 # Release notes
 
+## Unreleased
+
+- **GPIO module type check**: an out-of-range module type in the stored or
+  imported GPIO configuration (negative, or equal to the number of supported
+  module types) is now rejected instead of indexing the pin-map tables out
+  of bounds.
+- **Documentation**: README now has a checklist for verifying whether a
+  device can run HFeasy and for adding a preset for a verified device.
+  Mill panel heaters using an HF-LPT120A module are documented as not
+  supported by the current images: that module belongs to a different
+  family from the LPB100/LPT100F and LPB130 modules in the shipped SDKs.
+
 ## v1.2
 
 ### Fixes

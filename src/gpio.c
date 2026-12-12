@@ -494,7 +494,7 @@ void USER_FUNC hfeasy_gpio_init(void)
 	int module_type, i, j;
 
 	module_type = state->cfg.gpio_config[CONFIG_GPIO_MODULE];
-	if (module_type > NR_MODULES) {
+	if (module_type < 0 || module_type >= NR_MODULES) {
 		log_printf(LOG_ERROR, "gpio", "invalid module (%d)", module_type);
 		return;
 	}

@@ -54,6 +54,141 @@ After flashing hfeasy, open web page:
 
 * Orvibo S20 WiWo-S20-E2 (https://github.com/ljalves/hfeasy/issues/21)
 
+* Mill panel heaters using an HF-LPT120A module are **not** supported by the
+  current firmware images. The HF-LPT120A is a different module family from
+  the LPB100/LPT100F and LPB130 modules HFeasy builds for; see
+  [Adding support for a new device](#adding-support-for-a-new-device) below.
+  Do not flash an LPB100/LPT100F/LPB130 image onto an HF-LPT120A.
+
+# Adding support for a new device
+
+Use this checklist to verify whether a device can run HFeasy and to collect
+the information needed to add a preset for it. Flashing alternative firmware
+into a mains appliance can leave it unusable and is done at your own risk:
+only open the device with power removed and isolated, and stop if you cannot
+record how it is wired before changing anything.
+
+## 1. Identify the module first
+
+* Read the exact marking on the WiFi module (for example `HF-LPB100`,
+  `HF-LPT100F` or `HF-LPB130`) and count its pins. A photo of the marking is
+  the most useful thing you can post in an issue.
+* Match it against the module types in the SDKs shipped in this repository:
+  * `boards/lpxx00` (SDK 1.52, `sdk/1.52/include/hfgpio.h`): LPB100 (0),
+    LPT100 (1), LPT200 (2), LPB105 (3), LPT100F (4).
+  * `boards/lpb130` (SDK 4.13, `sdk/4.13/include/hsf/hfgpio.h`): LPB130 (0),
+    LPT230 (1), LPT130 (2), LPT330 (3), LPB135 (4), LPT130B (5).
+* If the module is not in either list, HFeasy cannot run on it as it stands:
+  supporting it means porting to a new SDK and board directory (kernel
+  library, linker layout, flash/upgrade image format and GPIO pin map), not
+  just adding a device preset. Do not try to flash an image built for another
+  module family; the presence of the module's own `/iweb.html` upgrade page
+  does not mean an HFeasy image is accepted by that module.
+
+## 2. Record the hardware before flashing anything
+
+* Photograph the module marking, both sides of the board and every cable
+  before disconnecting anything, and note the device model.
+* Identify, by continuity/measurement with the device unpowered, which module
+  pins connect to: the relay (or dimmer) drive, the push/toggle button, the
+  LEDs and the buzzer if fitted. Pin numbers used in HFeasy are module pin
+  numbers (1 to the module pin count), not SoC GPIO numbers; `src/gpio.c`
+  translates them per module type.
+* Also note whether each LED/relay output is active low: presets encode this
+  with `GPIO_INV_LED1`, `GPIO_INV_LED2` and `GPIO_INV_RELAY` (see
+  `src/gpio.h`).
+* Note the stock settings (module name, WiFi mode) before replacing the
+  firmware. HFeasy's `/webexport` page only backs up the web pages partition
+  once HFeasy itself is running; it is not a backup of the stock firmware.
+
+## 3. Test with the custom config before adding a preset
+
+For LPB100/LPT100F/LPB130 devices a preset is only a convenience:
+
+1. Build the matching board (see [Building](#building)), flash it through the
+   module web upgrade page (`/iweb.html`) from any browser (no Windows
+   flashing tool is needed for the supported modules), then open
+   `http://<deviceip>/`.
+2. On the *Device* page (`/config`) select `custom`.
+3. On the *GPIO* page (`/config_gpio`) set the module type and the pin
+   numbers measured in step 2 (`f0` to `f9`: LED1, LED2, relay, button push,
+   button toggle, button up, button down, buzzer, dimmer I2C clock/data),
+   plus the active-low checkboxes that apply.
+4. Click *Save changes to flash and restart*, then test: `/state?sw=1` and
+   `/state?sw=0`, the physical button, the LEDs and recovery mode (see
+   above). Export the working configuration at `/export` and keep the file;
+   its contents are exactly what a preset has to reproduce.
+
+## 4. Add a preset for a verified device
+
+Once the custom config works, a preset is three coordinated edits (in that
+order, which must match):
+
+1. `src/config.h`: append `DEVICE_<NAME>` at the end of the device enum,
+   just before `DEVICE_END`. Append only: the numeric value is stored in
+   flash (and in exported configs), so inserting in the middle would change
+   the meaning of existing devices' stored values.
+2. `src/config.c`: append the matching row at the end of
+   `gpio_default_config[]` (order: LED1, LED2, relay, button push, button
+   toggle, button up, button down, buzzer, dimmer I2C clock, dimmer I2C data,
+   module type, inverted-output flags), then add the matching `<option>` to
+   `config_page` and the matching `device == N` "selected" argument in
+   `httpd_page_config`, in the same position as the other entries.
+3. `src/gpio.c` (only for a new module type): add the pin map for the module
+   and extend `gpio_module_types[]` and `gpio_module_nrpins[]` (and
+   `NR_MODULES`); `hfeasy_gpio_init` translates module pin numbers through
+   the map into `hf_gpio_fid_to_pid_map_table`. Then offer the new module
+   type on the GPIO config page (`config_page_gpio` in `src/config.c`).
+   Existing module types need no change here.
+
+Then build, select the new preset on the *Device* page, save to flash and
+restart, and repeat the tests from step 3. Config import already
+range-checks the `device` value against `DEVICE_END`, so no change is needed
+there.
+
+When opening an issue for a new device, post: a close-up photo of the module
+marking, photos of the board, the pin map measured in step 2 (including
+active-low outputs), and confirmation that the custom config from step 3
+works, ideally with the exported `/export` JSON attached.
+
+## Mill heaters and the HF-LPT120A
+
+Mill panel heaters (issue #48) use an HF-LPT120A, a DIP10 module based on the
+MC300 SoC (http://www.hi-flying.com/hf-lpt120a). It is not an LPB100,
+LPT100F or LPB130 and is not in either SDK list above, so no current HFeasy
+image runs on it and there is no pin preset that can change that.
+
+HF-LPT120A pins (from the HF-LPT120A manual):
+
+| Pin | Name | Notes |
+| --- | --- | --- |
+| 1 | GND | |
+| 2 | DVDD | +3.3V |
+| 3 | nReload | can be configured as GPIO_2 |
+| 4 | EXT_RESETn | module reset, active low |
+| 5 | UART0_RX | GPIO_19 |
+| 6 | UART0_TX | GPIO_20 |
+| 7 | GPIO_5 | also UART1_TXD |
+| 8 | GPIO_6 | also UART1_RXD |
+| 9 | GPIO_3 | can be configured as nReady |
+| 10 | GPIO_15 | can be configured as nLink |
+
+In a Mill heater the module does not drive a bare relay output the way the
+plugs and wall modules above do: it is connected to the heater's own control
+board, which handles the buttons, display and thermostat, and the module
+communicates with that board over its UART pins (check continuity on your
+model; heater generations differ). Making local control work in place would
+therefore need, in addition to an HF-LPT120A SDK port (step 1), an
+implementation of the heater controller's UART protocol. Projects that
+remove the HF-LPT120A and replace it with a different SoC speaking that
+protocol to the heater board are a separate approach, outside this firmware.
+
+The manufacturer flashing tools for the HF-LPT120A are Windows programs; that
+does not affect the supported modules above, whose HFeasy images are built as
+described under [Building](#building) (on Linux for the LPB130, see
+`boards/lpb130/tools/build.sh`) and flashed from a browser through
+`/iweb.html`.
+
 # Building
 
 Select the board for a Makefile build:

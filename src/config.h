@@ -104,6 +104,10 @@ struct hfeasy_state {
 #define FUNC_LED2      0x0200
 
 
+/* Device presets. Append new entries before DEVICE_END only: the numeric
+ * value is stored in flash and in exported configs, and the order must match
+ * gpio_default_config[] in config.c. See "Adding support for a new device"
+ * in README.md. */
 enum {
 	DEVICE_CUSTOM = 0,
 #if defined(__LPXX00__)
